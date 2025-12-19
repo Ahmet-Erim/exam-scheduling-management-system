@@ -1,0 +1,522 @@
+// Admin paneli - Tam fonksiyonel React dashboard
+function AdminDashboard() {
+	const [currentUser, setCurrentUser] = React.useState(null);
+	const [loading, setLoading] = React.useState(true);
+	const [activeTab, setActiveTab] = React.useState("structure");
+	const [message, setMessage] = React.useState(null);
+
+	// Faculties & Departments
+	const [faculties, setFaculties] = React.useState([]);
+	const [departments, setDepartments] = React.useState([]);
+	const [facultyForm, setFacultyForm] = React.useState({ name: "" });
+	const [deptForm, setDeptForm] = React.useState({ name: "", faculty_id: "" });
+
+	// Department Officials
+	const [officials, setOfficials] = React.useState([]);
+	const [users, setUsers] = React.useState([]);
+	const [officialForm, setOfficialForm] = React.useState({ department_id: "", user_id: "" });
+
+	// User Creation Modal
+	const [showUserModal, setShowUserModal] = React.useState(false);
+	const [userForm, setUserForm] = React.useState({ username: "", password: "", full_name: "", faculty_id: "", role: "" });
+
+	// Exam Schedule
+	const [exams, setExams] = React.useState([]);
+	const [filterFacultyId, setFilterFacultyId] = React.useState("");
+	const [filterDeptId, setFilterDeptId] = React.useState("");
+
+	React.useEffect(() => {
+		fetch("/api/auth/me", { credentials: "include" })
+			.then((res) => {
+				if (!res.ok) throw new Error("Not authenticated");
+				return res.json();
+			})
+			.then((data) => {
+				if (data.role !== "Admin") {
+					alert("Bu sayfaya erisim yetkiniz yok!");
+					window.location.href = "/";
+					return;
+				}
+				setCurrentUser(data);
+				loadAllData();
+			})
+			.catch(() => {
+				window.location.href = "/";
+			});
+	}, []);
+
+	const loadAllData = async () => {
+		await Promise.all([loadFaculties(), loadOfficials(), loadInstructors(), loadExamSchedule()]);
+		setLoading(false);
+	};
+
+	const showMessage = (text) => {
+		setMessage(text);
+		setTimeout(() => setMessage(null), 3000);
+	};
+
+	const handleLogout = async () => {
+		await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
+		window.location.href = "/";
+	};
+
+	// === FACULTIES & DEPARTMENTS ===
+	const loadFaculties = async () => {
+		try {
+			const res = await fetch("/api/admin/faculties", { credentials: "include" });
+			if (res.ok) {
+				const data = await res.json();
+				setFaculties(data || []);
+			}
+			const resD = await fetch("/api/admin/departments", { credentials: "include" });
+			if (resD.ok) {
+				const dataD = await resD.json();
+				setDepartments(dataD || []);
+			}
+		} catch (e) {
+			showMessage("Yapilar yuklenemedi.");
+		}
+	};
+
+	const handleFacultySubmit = async (e) => {
+		e.preventDefault();
+		try {
+			await fetch("/api/admin/faculties", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				credentials: "include",
+				body: JSON.stringify(facultyForm),
+			});
+			showMessage("Fakulte eklendi.");
+			setFacultyForm({ name: "" });
+			loadFaculties();
+		} catch (e) {
+			showMessage("Hata.");
+		}
+	};
+
+	const handleDepartmentSubmit = async (e) => {
+		e.preventDefault();
+		try {
+			await fetch("/api/admin/departments", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				credentials: "include",
+				body: JSON.stringify(deptForm),
+			});
+			showMessage("Bolum eklendi.");
+			setDeptForm({ name: "", faculty_id: "" });
+			loadFaculties();
+		} catch (e) {
+			showMessage("Hata.");
+		}
+	};
+
+	// === DEPARTMENT OFFICIALS ===
+	const loadOfficials = async () => {
+		try {
+			const res = await fetch("/api/admin/department_officials", { credentials: "include" });
+			if (res.ok) {
+				const data = await res.json();
+				setOfficials(data.officials || []);
+				setUsers(data.users || []);
+			}
+		} catch (e) {}
+	};
+
+	const handleOfficialSubmit = async (e) => {
+		e.preventDefault();
+		try {
+			await fetch("/api/admin/department_officials", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				credentials: "include",
+				body: JSON.stringify(officialForm),
+			});
+			showMessage("Yetkili atandi.");
+			setOfficialForm({ department_id: "", user_id: "" });
+			loadOfficials();
+		} catch (e) {
+			showMessage("Hata.");
+		}
+	};
+
+	// === INSTRUCTORS ===
+	const loadInstructors = async () => {
+		try {
+			const res = await fetch("/api/admin/instructors", { credentials: "include" });
+			if (res.ok) {
+				const data = await res.json();
+				setInstructors(data.instructors || []);
+			}
+		} catch (e) {}
+	};
+
+	const handleInstructorSubmit = async (e) => {
+		e.preventDefault();
+		try {
+			const res = await fetch("/api/admin/instructors", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				credentials: "include",
+				body: JSON.stringify(instructorForm),
+			});
+			if (res.ok) {
+				const data = await res.json();
+				showMessage(data.message || "Öğretim üyesi oluşturuldu.");
+				setInstructorForm({ faculty_id: "", department_id: "", username: "", password: "", full_name: "" });
+				loadInstructors();
+			} else {
+				const err = await res.json();
+				showMessage(err.message || "Hata oluştu.");
+			}
+		} catch (e) {
+			showMessage("Bağlantı hatası.");
+		}
+	};
+
+	const handleInstructorDelete = async (id) => {
+		if (!confirm("Silmek istediğinizden emin misiniz?")) return;
+		try {
+			await fetch(`/api/admin/instructors/${id}`, { method: "DELETE", credentials: "include" });
+			showMessage("Öğretim üyesi silindi.");
+			loadInstructors();
+		} catch (e) {}
+	};
+
+	// === RENDER INSTRUCTORS ===
+	const renderInstructors = () => {
+		const filteredDepts = instructorForm.faculty_id ? departments.filter((d) => d.faculty_id == instructorForm.faculty_id) : [];
+		return React.createElement(
+			"div",
+			{ className: "card-modern" },
+			React.createElement("h4", null, "Öğretim Üyesi Oluştur"),
+			React.createElement("p", { className: "text-muted" }, "Yeni öğretim üyesi oluşturun ve direkt olarak bir bölüme atayın."),
+			React.createElement(
+				"form",
+				{ onSubmit: handleInstructorSubmit, className: "form-modern mb-4" },
+				React.createElement(
+					"div",
+					{ className: "row g-3" },
+					React.createElement(
+						"div",
+						{ className: "col-md-3" },
+						React.createElement("input", { type: "text", className: "form-control", placeholder: "Kullanıcı Adı", value: instructorForm.username, onChange: (e) => setInstructorForm({ ...instructorForm, username: e.target.value }), required: true })
+					),
+					React.createElement(
+						"div",
+						{ className: "col-md-3" },
+						React.createElement("input", { type: "password", className: "form-control", placeholder: "Şifre", value: instructorForm.password, onChange: (e) => setInstructorForm({ ...instructorForm, password: e.target.value }), required: true })
+					),
+					React.createElement(
+						"div",
+						{ className: "col-md-3" },
+						React.createElement("input", { type: "text", className: "form-control", placeholder: "Ad Soyad", value: instructorForm.full_name, onChange: (e) => setInstructorForm({ ...instructorForm, full_name: e.target.value }), required: true })
+					),
+					React.createElement(
+						"div",
+						{ className: "col-md-3" },
+						React.createElement(
+							"select",
+							{ className: "form-select", value: instructorForm.faculty_id, onChange: (e) => setInstructorForm({ ...instructorForm, faculty_id: e.target.value, department_id: "" }), required: true },
+							React.createElement("option", { value: "" }, "Fakülte Seç"),
+							faculties.map((f) => React.createElement("option", { key: f.id, value: f.id }, f.name))
+						)
+					),
+					React.createElement(
+						"div",
+						{ className: "col-md-9" },
+						React.createElement(
+							"select",
+							{ className: "form-select", value: instructorForm.department_id, onChange: (e) => setInstructorForm({ ...instructorForm, department_id: e.target.value }), required: true, disabled: !instructorForm.faculty_id },
+							React.createElement("option", { value: "" }, "Bölüm Seç"),
+							filteredDepts.map((d) => React.createElement("option", { key: d.id, value: d.id }, d.department_name || d.name))
+						)
+					),
+					React.createElement("div", { className: "col-md-3" }, React.createElement("button", { type: "submit", className: "btn btn-modern btn-primary w-100" }, "Oluştur"))
+				)
+			),
+			React.createElement(
+				"table",
+				{ className: "table table-modern" },
+				React.createElement(
+					"thead",
+					null,
+					React.createElement("tr", null, React.createElement("th", null, "Ad Soyad"), React.createElement("th", null, "Kullanıcı Adı"), React.createElement("th", null, "Bölüm"), React.createElement("th", null, "İşlem"))
+				),
+				React.createElement(
+					"tbody",
+					null,
+					instructors.map((ins) =>
+						React.createElement(
+							"tr",
+							{ key: ins.id },
+							React.createElement("td", null, ins.full_name),
+							React.createElement("td", null, ins.username),
+							React.createElement("td", null, ins.department_name),
+							React.createElement(
+								"td",
+								null,
+								React.createElement("button", { className: "btn btn-modern btn-danger btn-sm", onClick: () => handleInstructorDelete(ins.id) }, "Sil")
+							)
+						)
+					)
+				)
+			)
+		);
+
+	// === EXAM SCHEDULE ===
+	const loadExamSchedule = async () => {
+		try {
+			const res = await fetch("/api/exams/schedule", { credentials: "include" });
+			if (res.ok) {
+				const data = await res.json();
+				setExams(data.exams || []);
+			}
+		} catch (e) {}
+	};
+
+	const handleScheduleClick = async () => {
+		if (!confirm("Otomatik planlama baslatilsin mi?")) return;
+		try {
+			const res = await fetch("/api/admin/schedule", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				credentials: "include",
+			});
+			if (res.ok) {
+				const data = await res.json();
+				showMessage(data.message || "Planlama tamamlandi.");
+				loadExamSchedule();
+			} else {
+				const err = await res.json();
+				showMessage("Hata: " + (err.error || "Bilinmeyen hata"));
+			}
+		} catch (e) {
+			showMessage("Planlama hatasi.");
+		}
+	};
+
+	if (loading) {
+		return React.createElement("div", { className: "loading-modern" }, React.createElement("div", { className: "spinner" }));
+	}
+
+	const filterExams = () => {
+		let filtered = exams;
+		if (filterFacultyId) filtered = filtered.filter((e) => e.faculty_id == filterFacultyId);
+		if (filterDeptId) filtered = filtered.filter((e) => e.department_id == filterDeptId);
+		return filtered;
+	};
+
+	// === RENDER TABS ===
+	const renderTabs = () =>
+		React.createElement(
+			"div",
+			{ className: "nav nav-tabs-modern mb-3" },
+			["structure", "officials", "schedule"].map((tab) =>
+				React.createElement(
+					"button",
+					{
+						key: tab,
+						className: `nav-link ${activeTab === tab ? "active" : ""}`,
+						onClick: () => setActiveTab(tab),
+					},
+					{ structure: "Yapı Yönetimi", officials: "Bölüm Yetkilileri", schedule: "Sınav Programı" }[tab]
+				)
+			)
+		);
+
+	// === RENDER STRUCTURE ===
+	const renderStructure = () =>
+		React.createElement(
+			"div",
+			{ className: "card-modern" },
+			React.createElement(
+				"div",
+				{ className: "d-flex justify-content-between align-items-center mb-3" },
+				React.createElement("h4", { className: "mb-0" }, "Fakülteler ve Bölümler"),
+				React.createElement("button", { className: "btn btn-modern btn-success", onClick: () => setShowUserModal(true) }, "+ Kullanıcı Oluştur")
+			),
+			React.createElement(
+				"div",
+				{ className: "row g-4" },
+				React.createElement(
+					"div",
+					{ className: "col-md-6" },
+					React.createElement("h5", null, "Fakülte Ekle"),
+					React.createElement(
+						"form",
+						{ onSubmit: handleFacultySubmit, className: "form-modern mb-3" },
+						React.createElement("input", { className: "form-control mb-2", placeholder: "Fakülte Adı", value: facultyForm.name, onChange: (e) => setFacultyForm({ name: e.target.value }), required: true }),
+						React.createElement("button", { type: "submit", className: "btn btn-modern btn-primary" }, "Ekle")
+					),
+					React.createElement(
+						"table",
+						{ className: "table table-modern" },
+						React.createElement(
+							"thead",
+							null,
+							React.createElement("tr", null, React.createElement("th", null, "Fakülte"))
+						),
+						React.createElement(
+							"tbody",
+							null,
+							faculties.map((f) => React.createElement("tr", { key: f.id }, React.createElement("td", null, f.name)))
+						)
+					)
+				),
+				React.createElement(
+					"div",
+					{ className: "col-md-6" },
+					React.createElement("h5", null, "Bölüm Ekle"),
+					React.createElement(
+						"form",
+						{ onSubmit: handleDepartmentSubmit, className: "form-modern mb-3" },
+						React.createElement("input", { className: "form-control mb-2", placeholder: "Bölüm Adı", value: deptForm.name, onChange: (e) => setDeptForm({ ...deptForm, name: e.target.value }), required: true }),
+						React.createElement(
+							"select",
+							{ className: "form-select mb-2", value: deptForm.faculty_id, onChange: (e) => setDeptForm({ ...deptForm, faculty_id: e.target.value }), required: true },
+							React.createElement("option", { value: "" }, "Fakülte Seç"),
+							faculties.map((f) => React.createElement("option", { key: f.id, value: f.id }, f.name))
+						),
+						React.createElement("button", { type: "submit", className: "btn btn-modern btn-primary" }, "Ekle")
+					),
+					React.createElement(
+						"table",
+						{ className: "table table-modern" },
+						React.createElement(
+							"thead",
+							null,
+							React.createElement("tr", null, React.createElement("th", null, "Bölüm"), React.createElement("th", null, "Fakülte"))
+						),
+						React.createElement(
+							"tbody",
+							null,
+							departments.map((d) => React.createElement("tr", { key: d.id }, React.createElement("td", null, d.department_name), React.createElement("td", null, d.faculty_name)))
+						)
+					)
+				)
+			)
+		);
+
+	// === RENDER OFFICIALS ===
+	const renderOfficials = () =>
+		React.createElement(
+			"div",
+			{ className: "card-modern" },
+			React.createElement("h4", null, "Bölüm Yetkilisi Atama"),
+			React.createElement(
+				"form",
+				{ className: "form-modern row g-3 mb-3", onSubmit: handleOfficialSubmit },
+				React.createElement(
+					"div",
+					{ className: "col-md-4" },
+					React.createElement(
+						"select",
+						{ className: "form-select", value: officialForm.department_id, onChange: (e) => setOfficialForm({ ...officialForm, department_id: e.target.value }), required: true },
+						React.createElement("option", { value: "" }, "Bölüm Seç"),
+						departments.map((d) => React.createElement("option", { key: d.id, value: d.id }, d.department_name || d.name))
+					)
+				),
+				React.createElement(
+					"div",
+					{ className: "col-md-4" },
+					React.createElement(
+						"select",
+						{ className: "form-select", value: officialForm.user_id, onChange: (e) => setOfficialForm({ ...officialForm, user_id: e.target.value }), required: true },
+						React.createElement("option", { value: "" }, "Kullanıcı Seç"),
+						users.map((u) => React.createElement("option", { key: u.id, value: u.id }, u.username))
+					)
+				),
+				React.createElement("div", { className: "col-md-4" }, React.createElement("button", { type: "submit", className: "btn btn-modern btn-primary w-100" }, "Ata"))
+			),
+			React.createElement(
+				"table",
+				{ className: "table table-modern" },
+				React.createElement(
+					"thead",
+					null,
+					React.createElement("tr", null, React.createElement("th", null, "Bölüm"), React.createElement("th", null, "Fakülte"), React.createElement("th", null, "Yetkili"))
+				),
+				React.createElement(
+					"tbody",
+					null,
+					officials.map((o) => React.createElement("tr", { key: o.id }, React.createElement("td", null, o.name), React.createElement("td", null, o.faculty_name), React.createElement("td", null, o.user_name || "-")))
+				)
+			)
+		);
+
+	// === RENDER SCHEDULE ===
+	const renderSchedule = () =>
+		React.createElement(
+			"div",
+			{ className: "card-modern" },
+			React.createElement("h4", null, "Sınav Programı"),
+			React.createElement("div", { className: "mb-3" }, React.createElement("button", { className: "btn btn-modern btn-success", onClick: handleScheduleClick }, "Otomatik Planlama Başlat")),
+			React.createElement(
+				"div",
+				{ className: "row g-3 mb-3" },
+				React.createElement(
+					"div",
+					{ className: "col-md-3" },
+					React.createElement(
+						"select",
+						{ className: "form-select", value: filterFacultyId, onChange: (e) => setFilterFacultyId(e.target.value) },
+						React.createElement("option", { value: "" }, "Tüm Fakülteler"),
+						faculties.map((f) => React.createElement("option", { key: f.id, value: f.id }, f.name))
+					)
+				),
+				React.createElement(
+					"div",
+					{ className: "col-md-3" },
+					React.createElement(
+						"select",
+						{ className: "form-select", value: filterDeptId, onChange: (e) => setFilterDeptId(e.target.value) },
+						React.createElement("option", { value: "" }, "Tüm Bölümler"),
+						departments.map((d) => React.createElement("option", { key: d.id, value: d.id }, d.department_name || d.name))
+					)
+				)
+			),
+			React.createElement(
+				"table",
+				{ className: "table table-modern" },
+				React.createElement(
+					"thead",
+					null,
+					React.createElement("tr", null, React.createElement("th", null, "Tarih"), React.createElement("th", null, "Saat"), React.createElement("th", null, "Ders"), React.createElement("th", null, "Öğretim Üyesi"), React.createElement("th", null, "Derslikler"), React.createElement("th", null, "Bölüm"))
+				),
+				React.createElement(
+					"tbody",
+					null,
+					filterExams().map((e) => React.createElement("tr", { key: e.id }, React.createElement("td", null, e.exam_date), React.createElement("td", null, `${e.start_time} - ${e.end_time}`), React.createElement("td", null, e.course_name), React.createElement("td", null, e.instructor_name), React.createElement("td", null, e.classroom_names || "-"), React.createElement("td", null, e.department_name)))
+				)
+			)
+		);
+
+	return React.createElement(
+		"div",
+		{ className: "admin-dashboard" },
+		React.createElement(
+			"header",
+			{ className: "dashboard-header" },
+			React.createElement("h2", null, "Admin Paneli"),
+			React.createElement("div", { className: "user-info-header" }, React.createElement("span", { className: "me-3" }, `Hoş geldiniz, ${currentUser.full_name}`), React.createElement("button", { onClick: handleLogout, className: "btn btn-modern btn-secondary" }, "Çıkış"))
+		),
+		React.createElement(
+			"div",
+			{ className: "dashboard-content" },
+			message && React.createElement("div", { className: "alert alert-modern alert-info" }, message),
+			renderTabs(),
+			activeTab === "structure" && renderStructure(),
+			activeTab === "officials" && renderOfficials(),
+			activeTab === "instructors" && renderInstructors(),
+			activeTab === "schedule" && renderSchedule()
+		)
+	);
+}
+
+const adminRoot = document.getElementById("root");
+if (adminRoot) {
+	const adminApp = ReactDOM.createRoot(adminRoot);
+	adminApp.render(React.createElement(AdminDashboard));
+}
